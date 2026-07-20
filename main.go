@@ -202,17 +202,31 @@ func (h *proxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	rw := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 	h.proxy.ServeHTTP(rw, r)
-	h.logger.Printf("<- %s %s %d %s", r.Method, r.URL.Path, rw.status, time.Since(start).Round(time.Millisecond))
+	if rw.status < 400 {
+		h.logger.Printf("<- %s %s %d %s", r.Method, r.URL.Path, rw.status, time.Since(start).Round(time.Millisecond))
+	} else {
+		h.logger.Printf("<- %s %s %d %s %s", r.Method, r.URL.Path, rw.status, time.Since(start).Round(time.Millisecond), rw.body.String())
+	}
 }
 
 type statusRecorder struct {
 	http.ResponseWriter
 	status int
+	body   bytes.Buffer
 }
 
 func (s *statusRecorder) WriteHeader(code int) {
 	s.status = code
 	s.ResponseWriter.WriteHeader(code)
+}
+
+func (s *statusRecorder) Write(b []byte) (int, error) {
+
+	// 保存 response body
+	s.body.Write(b)
+	// 继续返回给客户端
+	return s.ResponseWriter.Write(b)
+
 }
 
 func (s *statusRecorder) Flush() {
